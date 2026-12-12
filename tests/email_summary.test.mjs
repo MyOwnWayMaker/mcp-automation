@@ -1,6 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { oneLineSummary } from "../dist/watchers/email_summary.js";
+import { oneLineSummary, workflowPushesOn } from "../dist/watchers/email_summary.js";
+
+test("claims-email workflow pushes are off by default (Hakiel 12/12)", () => {
+  assert.equal(workflowPushesOn({}), false);
+  assert.equal(workflowPushesOn({ CLAIM_MONITOR_WORKFLOW_PUSHES: "off" }), false);
+  assert.equal(workflowPushesOn({ CLAIM_MONITOR_WORKFLOW_PUSHES: "on" }), true);
+  assert.equal(workflowPushesOn({ CLAIM_MONITOR_WORKFLOW_PUSHES: "ON" }), true);
+});
 
 test("XA note email -> claim number and the note text", () => {
   const body =

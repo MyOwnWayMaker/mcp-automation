@@ -26,7 +26,7 @@ import { getGoogleAuthClient } from "../auth/google.js";
 import { classifyImportant, buildImportantNtfyPayload } from "./important_classifier.js";
 import { createImportantDraft } from "./important_drafter.js";
 import { getMatchableText } from "../util/email_text.js";
-import { oneLineSummary } from "./email_summary.js";
+import { oneLineSummary, workflowPushesOn } from "./email_summary.js";
 
 // ── Config ─────────────────────────────────────────────────────────────────
 
@@ -567,7 +567,8 @@ async function pollOnce(): Promise<{ scanned: number; alerted: number }> {
     const message = `${summary}\nFrom: ${fromHeader}\n\n${snippet}\n\n[id: ${m.id}]`;
 
     console.log(`[claim-monitor] [${tier}] ${fromHeader} - ${subject}`);
-    await sendNtfy({ title, message, priority, tags });
+    if (workflowPushesOn()) await sendNtfy({ title, message, priority, tags });
+    else console.log(`[claim-monitor] workflow push suppressed (system alerts only): ${title}`);
 
     // NOTE: this watcher used to also fire assignment_orchestrator.ts's
     // runOrchestrator() here as a fire-and-forget second pass (folder
@@ -734,6 +735,7 @@ async function runDailyReconciliation(): Promise<void> {
 
     console.log(`[claim-monitor] daily reconciliation: ${misses.length} missed HIGH email(s)`);
     const lines = misses.map(m => `• ${m.receivedAt} ${m.from} — ${m.subject} [id:${m.id}]`);
+    if (!workflowPushesOn()) { console.log("[claim-monitor] [MISSED] push suppressed (system alerts only)"); return; }
     await sendNtfy({
       title: `[MISSED] ${misses.length} HIGH email(s) not alerted`,
       message: `Reconciliation found HIGH-tier emails in the last 24h that never fired a [NEW] alert:\n\n${lines.join("\n")}\n\nLikely watcher was stalled during their arrival.`,

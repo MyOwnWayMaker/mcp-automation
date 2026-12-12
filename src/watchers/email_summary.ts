@@ -7,6 +7,15 @@
 
 const MAX = 160;
 
+/**
+ * Hakiel 12/12/2026: phone pushes only for system alerts. The claims-email
+ * workflow pushes ([NEW]/[STATUS]/[CORRECTION]/[SUPP]/[REINSP]/[MISSED]) are
+ * off unless CLAIM_MONITOR_WORKFLOW_PUSHES=on; Claude chat reports them instead.
+ */
+export function workflowPushesOn(env: Record<string, string | undefined> = process.env): boolean {
+  return String(env.CLAIM_MONITOR_WORKFLOW_PUSHES || "").toLowerCase() === "on";
+}
+
 function clean(s: string): string {
   return s
     .replace(/<br\s*\/?>/gi, " ")
