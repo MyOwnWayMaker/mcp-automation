@@ -11,7 +11,7 @@
     "auth:google": "npx ts-node --esm src/auth/google.ts",
     "auth:quickbooks": "npx ts-node --esm src/auth/quickbooks.ts",
     "auth:notary-gmail": "node dist/auth/google-notary.js",
-    "test": "tsc && node --test tests/"
+    "test": "tsc && node --test tests/*.test.mjs"
   },
   "dependencies": {
     "@google/generative-ai": "^0.24.1",

@@ -26,6 +26,7 @@ import { getGoogleAuthClient } from "../auth/google.js";
 import { classifyImportant, buildImportantNtfyPayload } from "./important_classifier.js";
 import { createImportantDraft } from "./important_drafter.js";
 import { getMatchableText } from "../util/email_text.js";
+import { oneLineSummary } from "./email_summary.js";
 
 // ── Config ─────────────────────────────────────────────────────────────────
 
@@ -500,10 +501,12 @@ async function pollOnce(): Promise<{ scanned: number; alerted: number }> {
             }
           }
 
+          const llmSummaryMissing =
+            !verdict.summary || /^(could not classify|classifier failed)/i.test(verdict.summary);
           const { title, message } = buildImportantNtfyPayload({
             from: fromHeader,
             subject,
-            verdict,
+            verdict: llmSummaryMissing ? { ...verdict, summary: oneLineSummary(subject, body) } : verdict,
             draft_status,
             draft_reason,
           });
@@ -560,7 +563,8 @@ async function pollOnce(): Promise<{ scanned: number; alerted: number }> {
         tags = ["clipboard"];
         break;
     }
-    const message = `From: ${fromHeader}\n\n${snippet}\n\n[id: ${m.id}]`;
+    const summary = oneLineSummary(subject, body);
+    const message = `${summary}\nFrom: ${fromHeader}\n\n${snippet}\n\n[id: ${m.id}]`;
 
     console.log(`[claim-monitor] [${tier}] ${fromHeader} - ${subject}`);
     await sendNtfy({ title, message, priority, tags });

@@ -18,6 +18,7 @@
 import { xactListAssignments } from "../tools/xactanalysis.js";
 
 const PROBE_MS = 12 * 60 * 60 * 1000; // every 12h
+const RETRY_MS = Number(process.env.XA_KEEPALIVE_RETRY_MS ?? 30_000);
 const NTFY_TOPIC = process.env.XA_KEEPALIVE_NTFY_TOPIC || "hakiel-mac-mini-xa-reauth";
 
 let started = false;
@@ -28,7 +29,15 @@ let lastResult: "ok" | "fail" | null = null;
 async function probe(): Promise<void> {
   const startedAt = new Date().toISOString();
   try {
-    await xactListAssignments({ max_results: 1 });
+    try {
+      await xactListAssignments({ max_results: 1 });
+    } catch (first) {
+      // One retry after 30s: a cold boot right after a redeploy can trip a
+      // transient XA redirect. Only a failure on the retry counts.
+      console.warn(`[xa-keepalive] first attempt failed, retrying in 30s: ${(first as Error)?.message ?? first}`);
+      await new Promise((r) => setTimeout(r, RETRY_MS));
+      await xactListAssignments({ max_results: 1 });
+    }
     consecutiveFailures = 0;
     lastResult = "ok";
     lastProbeAt = startedAt;

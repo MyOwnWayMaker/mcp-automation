@@ -104,6 +104,33 @@ async function persistCookies(
   }
 }
 
+/**
+ * XA bounces a fresh session through cxa/start.jsp with a late client-side
+ * redirect, so the next page.goto can fail with "interrupted by another
+ * navigation" even though the session is fine (Railway keepalive, 12/12 5:17 AM).
+ */
+export function isInterruptedNavigation(err: unknown): boolean {
+  const msg = (err as { message?: string } | null)?.message ?? String(err ?? "");
+  return /interrupted by another navigation/i.test(msg);
+}
+
+/** page.goto that waits out XA's redirect and tries again, `retries` times. */
+export async function gotoTolerant(
+  page: { goto: (url: string) => Promise<unknown>; waitForLoadState: (state: "domcontentloaded") => Promise<unknown> },
+  url: string,
+  retries = 2,
+): Promise<void> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await page.goto(url);
+      return;
+    } catch (err) {
+      if (!isInterruptedNavigation(err) || attempt >= retries) throw err;
+      await page.waitForLoadState("domcontentloaded").catch(() => {});
+    }
+  }
+}
+
 async function getPage(): Promise<{
   browser: Browser;
   context: BrowserContext;
@@ -121,7 +148,7 @@ async function getPage(): Promise<{
   const page = await context.newPage();
 
   // Verify session works
-  await page.goto(`${BASE}/cxa/start.jsp`);
+  await gotoTolerant(page, `${BASE}/cxa/start.jsp`);
   await page.waitForLoadState("domcontentloaded");
   await page.waitForTimeout(3000);
 
@@ -167,7 +194,7 @@ export async function xactListAssignments(args: {
       url = `${BASE}/xactanalysis/search.jsp?date_type=received&date_preset=730${statusParam}&columns=cache`;
     }
 
-    await page.goto(url);
+    await gotoTolerant(page, url);
     await page.waitForLoadState("domcontentloaded");
     await page.waitForTimeout(5000);
 
@@ -179,7 +206,7 @@ export async function xactListAssignments(args: {
     while (assignments.length < limit) {
       const pageUrl = pageNum === 1 ? url : `${url}&page=${pageNum}`;
       if (pageNum > 1) {
-        await page.goto(pageUrl);
+        await gotoTolerant(page, pageUrl);
         await page.waitForLoadState("domcontentloaded");
         await page.waitForTimeout(4000);
       }
@@ -226,7 +253,7 @@ export async function xactListAssignments(args: {
 // Lands on the assignment detail page and switches to the requested tab via
 // XA's gotoDetailTab() JS API. Returns the page so caller can scrape further.
 async function navigateToTab(page: Page, mfn: string, tabId: string): Promise<void> {
-  await page.goto(`${BASE}/cxa/detail.jsp?mfn=${mfn}&src=ip`);
+  await gotoTolerant(page, `${BASE}/cxa/detail.jsp?mfn=${mfn}&src=ip`);
   await page.waitForLoadState("domcontentloaded");
   await page.waitForTimeout(4000);
   if (tabId !== "d_assignment") {
@@ -552,7 +579,7 @@ async function updateWorkflowStatus(
   note = "",
   dryRun = false,     // when true, dismiss dialog without submit and return debug
 ): Promise<{ ok: boolean; submitted: boolean; message: string; debug?: any }> {
-  await page.goto(`${BASE}/cxa/detail.jsp?mfn=${mfn}&src=ip`);
+  await gotoTolerant(page, `${BASE}/cxa/detail.jsp?mfn=${mfn}&src=ip`);
   await page.waitForLoadState("domcontentloaded");
   await page.waitForTimeout(5000);
 
@@ -1218,7 +1245,7 @@ export async function xactGetNotes(args: {
   const { browser, page, close } = await getPage();
 
   try {
-    await page.goto(`${BASE}/cxa/detail.jsp?mfn=${args.mfn}&src=ip`);
+    await gotoTolerant(page, `${BASE}/cxa/detail.jsp?mfn=${args.mfn}&src=ip`);
     await page.waitForLoadState("domcontentloaded");
     await page.waitForTimeout(4000);
 
@@ -1251,7 +1278,7 @@ export async function xactGetNotes(args: {
 export async function xactListDocuments(args: { mfn: string }): Promise<CallToolResult> {
   const { browser, page, close } = await getPage();
   try {
-    await page.goto(`${BASE}/cxa/detail.jsp?mfn=${args.mfn}&src=ip`);
+    await gotoTolerant(page, `${BASE}/cxa/detail.jsp?mfn=${args.mfn}&src=ip`);
     await page.waitForLoadState("domcontentloaded");
     await page.waitForTimeout(4000);
     // Clicking the "Documents (N)" tab is what populates d_imgprint.
@@ -1304,7 +1331,7 @@ export async function xactDownloadDocument(args: {
 }): Promise<CallToolResult> {
   const { browser, context, page, close } = await getPage();
   try {
-    await page.goto(`${BASE}/cxa/detail.jsp?mfn=${args.mfn}&src=ip`);
+    await gotoTolerant(page, `${BASE}/cxa/detail.jsp?mfn=${args.mfn}&src=ip`);
     await page.waitForLoadState("domcontentloaded");
     await page.waitForTimeout(1500);
     const origin = "https://www.xactanalysis.com";
