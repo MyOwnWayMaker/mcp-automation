@@ -20,6 +20,7 @@
 import { google } from "googleapis";
 import { getNotaryGmailClient } from "../auth/google-notary.js";
 import { createPickfordDraft } from "./pickford_drafter.js";
+import { workflowPushesOn } from "./email_summary.js";
 
 // Config
 const POLL_INTERVAL_MS = 60_000;
@@ -367,7 +368,9 @@ async function pollOnce(): Promise<{ scanned: number; alerted: number }> {
     const messageWithDraft = `${message}${draftLine}`;
 
     console.log(`[notary-monitor] [${tierPart}] ${fromHeader} - ${subject}${draftLine ? " (drafter ran)" : ""}`);
-    await sendNtfy({ title, message: messageWithDraft, priority, tags });
+    // Hakiel 12/12: no notary pushes; Claude chat reports these instead.
+    if (workflowPushesOn()) await sendNtfy({ title, message: messageWithDraft, priority, tags });
+    else console.log(`[notary-monitor] push suppressed (Claude chat reports these): ${title}`);
     alerted.set(m.id, Date.now());
     alertedThreadTier.set(threadTierKey, Date.now());
     alerts++;
@@ -385,7 +388,7 @@ export function startNotaryMonitor() {
   started_at = Date.now();
   console.log(`[notary-monitor] starting - polling every ${POLL_INTERVAL_MS / 1000}s, ntfy: ${NTFY_SERVER}/${NTFY_TOPIC}`);
 
-  sendNtfy({
+  if (workflowPushesOn()) sendNtfy({
     title: "Notary monitor started",
     message: "Watching drupenterprise1 every 60s. Pings only on availability inquiries and signing-document deliveries.",
     priority: 3,

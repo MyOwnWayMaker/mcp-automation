@@ -511,7 +511,8 @@ async function pollOnce(): Promise<{ scanned: number; alerted: number }> {
             draft_reason,
           });
           const fullMessage = `${message}\n\n[id: ${m.id}]`;
-          await sendNtfy({
+          // Hakiel 12/12: [IMPORTANT] personal-email pushes off too; Claude chat reports them.
+          if (workflowPushesOn()) await sendNtfy({
             title,
             message: fullMessage,
             priority: 5,
