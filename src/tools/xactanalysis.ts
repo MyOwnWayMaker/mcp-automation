@@ -403,11 +403,46 @@ function parsePercent(s: string | null | undefined): number | null {
   return m ? parseFloat(m[0]) : null;
 }
 
+// Labels that follow "Business Unit" / "Type of Loss" on the Client/Policy tab.
+// When the value is blank, findValueAfterLabel would otherwise return the NEXT
+// label (e.g. "Date of Loss") as if it were the value.
+const CLIENT_POLICY_LABELS = new Set([
+  "date of loss", "date received", "state", "adjuster", "claim #", "claim rep",
+  "cat code", "business unit", "type of loss", "appointment date", "price list area",
+  "insurer/carrier", "description of loss and/or instructions", "policy information",
+]);
+
+function valueOrNull(v: string | null): string | null {
+  if (!v) return null;
+  const t = v.trim();
+  if (!t || CLIENT_POLICY_LABELS.has(t.toLowerCase())) return null;
+  return t;
+}
+
+// Hakiel 12/23: claim type lives in "Business Unit" (CNC/Assurant: Lender Placed
+// Insurance, Renters, Condominium, Manufactured Housing). Exported for tests.
+export function parseClaimType(rawText: string): {
+  business_unit: string | null;
+  lender_placed: boolean;
+  type_of_loss: string | null;
+} {
+  const business_unit = valueOrNull(findValueAfterLabel(rawText, ["Business Unit"]));
+  const type_of_loss = valueOrNull(findValueAfterLabel(rawText, ["Type of Loss"]));
+  return {
+    business_unit,
+    lender_placed: !!business_unit && /lender\s*placed/i.test(business_unit),
+    type_of_loss,
+  };
+}
+
 function parseClientPolicy(rawText: string): {
   loss_address: Address;
   mailing_address: Address;
   insured: { name: string | null; phone: string | null; email: string | null };
   policy: { number: string | null; effective_date: string | null; expiration_date: string | null };
+  business_unit: string | null;
+  lender_placed: boolean;
+  type_of_loss: string | null;
 } {
   // Loss address — XA labels it "Risk Location"
   const lossBlock = findBlockUnderLabel(rawText, ["Risk Location", "Loss Address", "Risk Address", "Loss Location"], 4) ?? "";
@@ -439,6 +474,7 @@ function parseClientPolicy(rawText: string): {
       effective_date: effDate,
       expiration_date: expDate,
     },
+    ...parseClaimType(rawText),
   };
 }
 
